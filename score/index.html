@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StrongScore Pro V3.1 — Vista previa</title>
+<title>StrongScore Pro V3.1 — Sistema de Puntuación</title>
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -211,42 +211,7 @@ select.fc option{background:#1a1a2e;color:white}
 }
 
 </style>
-<script>
-// ============================================
-// StrongScore Pro V3.1 — Configuración
-// Editá este archivo con tus datos.
-// ============================================
-
-// --- Supabase (nube) ---
-// IMPORTANTE: activá Row Level Security en la tabla 'competencias'
-// desde el dashboard de Supabase si este código va a ser público.
-window.SUPABASE_URL = 'https://kiojyhfqwjaoppgwoyjt.supabase.co';
-window.SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtpb2p5aGZxd2phb3BwZ3dveWp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk4NzY3MjgsImV4cCI6MjA5NTQ1MjcyOH0.Nd24E0kQJKjcypjz45MELtPD-eq91URunn6UVL2PL4Y';
-
-// --- URL pública (vista del público) ---
-// Es donde el público escanea el QR para ver resultados en vivo.
-// Si la subís a GitHub Pages en https://tusuario.github.io/strongscore/,
-// poné acá: 'https://tusuario.github.io/strongscore/publico.html'
-// Si la dejás vacía, se usa automáticamente la misma carpeta del index.html.
-window.STRONGSCORE_CONFIG = {
-    PUBLIC_URL: ''   // ej: 'https://strongmanuruguay.github.io/strongscore/publico.html'
-};
-
-</script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <base target="_blank">
-</head>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>StrongScore Pro V3 - Strongman Uruguay</title>
-<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap" rel="stylesheet">
-
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 </head>
 <body>
 <div class="c">
@@ -1651,6 +1616,7 @@ function renderResNormal(pid, p, catFilter) {
 function marcaNulo(pid, aid) {
     if (!T.res[pid]) T.res[pid] = {};
     T.res[pid][aid] = { v: 0, impl: 0, tiempo: 0, pt: 0, nul: true, pos: 0, motivo: 'Nulo manual' };
+    calcPtsPrb(pid);
     saveStg();
     const p = T.prb.find(x => x.id === pid);
     if (p) renderResNormal(pid, p, $('resCatFilter')?$('resCatFilter').value:'');
@@ -3732,10 +3698,8 @@ function abrirBroadcastTV(forcedMode) {
 }
 
 function getPublicUrl(){
-    if(window.STRONGSCORE_CONFIG && window.STRONGSCORE_CONFIG.PUBLIC_URL) return window.STRONGSCORE_CONFIG.PUBLIC_URL;
-    let base=location.href;
-    if(!base.endsWith('/')){base=base.substring(0,base.lastIndexOf('/')+1);}
-    return base+'publico.html';
+    // Standalone: el QR apunta a esta misma página, que incluye la vista Pública
+    return location.href.split('#')[0];
 }
 function generarBroadcastData() {
     const data = {
@@ -3938,7 +3902,7 @@ body{font-family:'Oswald',sans-serif;background:#0a0a0f;color:#fff;overflow:hidd
 </div>
 
 <script>
-let currentData = ${JSON.stringify(initialData)};
+let currentData = ${JSON.stringify(initialData).replace(/</g, '\u003c')};
 let currentViewIndex = 0;
 let views = currentData.config.mode === 'carrusel' ? ['ranking','prueba','podio','records'] : [currentData.config.mode];
 let carruselInterval = null;
@@ -4362,186 +4326,13 @@ swTab = function(t) {
 
 
 
-// ===== SUPABASE INTEGRATION =====
-// Credenciales en js/config.js (no edites acá)
-const SUPABASE_URL = window.SUPABASE_URL || '';
-const SUPABASE_KEY = window.SUPABASE_KEY || '';
-let supabaseClient = null;
 
-function initSupabase() {
-    try {
-        if (typeof supabase !== 'undefined' && supabase.createClient) {
-            supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-            console.log('✅ Supabase conectado');
-            return true;
-        }
-        console.warn('⚠️ Librería Supabase no cargada');
-        return false;
-    } catch (e) {
-        console.error('❌ Error inicializando Supabase:', e);
-        return false;
-    }
-}
-
-async function saveToSupabase() {
-    if (!supabaseClient) {
-        console.warn('⚠️ Supabase no inicializado');
-        return;
-    }
-
-    try {
-        const competenciaData = {
-            nombre: T.nom || 'Sin nombre',
-            fecha: T.fec ? new Date(T.fec).toISOString() : new Date().toISOString(),
-            lugar: T.lug || '',
-            estado: T.est || 'activo',
-            data_json: T
-        };
-
-        console.log('📤 Guardando en Supabase:', competenciaData.nombre);
-
-        // Buscar si ya existe
-        const { data: existing, error: selectError } = await supabaseClient
-            .from('competencias')
-            .select('id')
-            .eq('nombre', competenciaData.nombre)
-            .maybeSingle();
-
-        if (selectError) {
-            console.error('❌ Error buscando competencia:', selectError);
-            return;
-        }
-
-        let result;
-        if (existing) {
-            console.log('📝 Actualizando competencia existente:', existing.id);
-            const { data, error } = await supabaseClient
-                .from('competencias')
-                .update(competenciaData)
-                .eq('id', existing.id)
-                .select();
-            result = { data, error };
-        } else {
-            console.log('➕ Insertando nueva competencia');
-            const { data, error } = await supabaseClient
-                .from('competencias')
-                .insert([competenciaData])
-                .select();
-            result = { data, error };
-        }
-
-        if (result.error) {
-            console.error('❌ Error Supabase:', result.error);
-        } else {
-            console.log('✅ Guardado en Supabase:', result.data);
-        }
-    } catch (e) {
-        console.error('❌ Error guardando en Supabase:', e);
-    }
-}
-
-async function loadFromSupabase() {
-    if (!supabaseClient) {
-        if (!initSupabase()) return null;
-    }
-
-    try {
-        console.log('📥 Cargando desde Supabase...');
-        const { data, error } = await supabaseClient
-            .from('competencias')
-            .select('*')
-            .order('created_at', { ascending: false })
-            .limit(1);
-
-        if (error) {
-            console.error('❌ Error cargando de Supabase:', error);
-            return null;
-        }
-
-        if (data && data.length > 0 && data[0].data_json) {
-            console.log('✅ Datos cargados de Supabase:', data[0].nombre);
-            return data[0].data_json;
-        }
-        console.log('ℹ️ No hay datos en Supabase');
-        return null;
-    } catch (e) {
-        console.error('❌ Error cargando de Supabase:', e);
-        return null;
-    }
-}
-
-async function listCompetenciasSupabase() {
-    if (!supabaseClient) {
-        if (!initSupabase()) return [];
-    }
-
-    try {
-        const { data, error } = await supabaseClient
-            .from('competencias')
-            .select('id, nombre, fecha, lugar, estado, created_at')
-            .order('created_at', { ascending: false });
-
-        if (error) {
-            console.error('Error listando competencias:', error);
-            return [];
-        }
-        return data || [];
-    } catch (e) {
-        console.error('Error:', e);
-        return [];
-    }
-}
-
-async function loadCompetenciaById(id) {
-    if (!supabaseClient) {
-        if (!initSupabase()) return null;
-    }
-
-    try {
-        const { data, error } = await supabaseClient
-            .from('competencias')
-            .select('*')
-            .eq('id', id)
-            .single();
-
-        if (error) {
-            console.error('Error cargando competencia:', error);
-            return null;
-        }
-
-        if (data && data.data_json) {
-            T = data.data_json;
-            if (!T.cat) T.cat = [];
-            T.atl.forEach(a => { if (!a.catId) a.catId = ''; });
-            T.prb.forEach(p => { if (!p.cats) p.cats = []; });
-            applyCfg();
-            renderAll();
-            toast('📂 Competencia cargada de la nube');
-            return true;
-        }
-        return null;
-    } catch (e) {
-        console.error('Error:', e);
-        return null;
-    }
-}
-
-// Initialize Supabase
-document.addEventListener('DOMContentLoaded', function() {
-    initSupabase();
-});
 
 // ===== MODIFICAR saveStg PARA ENVIAR DATOS A BROADCAST =====
 const originalSaveStg = saveStg;
 saveStg = function(silent) {
     originalSaveStg(silent);
     enviarDatosABroadcast();
-
-    // ===== SUPABASE: Guardar en la nube =====
-    if (typeof initSupabase === 'function' || (typeof supabase !== 'undefined' && supabase.createClient)) {
-        if (!supabaseClient && typeof initSupabase === 'function') initSupabase();
-        if (supabaseClient) saveToSupabase();
-    }
 };
 
 // ===== MODIFICAR renderAll PARA INCLUIR BROADCAST =====
@@ -4560,23 +4351,6 @@ window.addEventListener('beforeunload', function() {
 
 // Init
 loadStg();
-
-// Intentar cargar desde Supabase si hay internet
-(async function() {
-    await new Promise(r => setTimeout(r, 1000)); // Esperar que Supabase cargue
-    if (initSupabase()) {
-        const cloudData = await loadFromSupabase();
-        if (cloudData) {
-            T = cloudData;
-            if (!T.cat) T.cat = [];
-            T.atl.forEach(a => { if (!a.catId) a.catId = ''; });
-            T.prb.forEach(p => { if (!p.cats) p.cats = []; });
-            applyCfg();
-            renderAll();
-            toast('📂 Datos cargados de la nube');
-        }
-    }
-})();
 
 renderAll();
 
